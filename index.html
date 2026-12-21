@@ -12,6 +12,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
   <style>
     body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
     .drop-active { border-color: #4f46e5 !important; background-color: #eef2ff !important; }
@@ -127,6 +128,22 @@
               <span>Giữ nguyên chuỗi 100% (không tự đổi mã số như 00124 thành 124)</span>
             </label>
           </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center pt-1 border-t border-slate-100">
+            <div>
+              <label for="ocr-lang" class="block text-xs font-medium text-slate-600 mb-1">Ngôn ngữ OCR (cho PDF scan/ảnh)</label>
+              <select id="ocr-lang" class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="vie+jpn+eng">Việt + Nhật + Anh (Song ngữ KTSX)</option>
+                <option value="vie+eng">Tiếng Việt + Tiếng Anh (Nhanh)</option>
+                <option value="jpn+eng">Tiếng Nhật + Tiếng Anh</option>
+                <option value="eng">Chỉ Tiếng Anh</option>
+              </select>
+            </div>
+            <label class="flex items-start gap-2 text-xs text-slate-700 cursor-pointer pt-2 sm:pt-4">
+              <input id="auto-ocr-scan" type="checkbox" checked class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+              <span>Tự động chạy OCR cục bộ khi gặp PDF scan không có chữ</span>
+            </label>
+          </div>
         </div>
 
         <!-- Action Buttons -->
@@ -237,9 +254,15 @@
             <tbody id="font-audit-tbody" class="divide-y divide-slate-100"></tbody>
           </table>
         </div>
-        <div id="scan-warning-box" class="hidden p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-2.5">
-          <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5 text-amber-600"></i>
-          <div id="scan-warning-text"></div>
+        <div id="scan-warning-box" class="hidden p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-start gap-2.5 flex-1 min-w-[240px]">
+            <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5 text-amber-600"></i>
+            <div id="scan-warning-text"></div>
+          </div>
+          <button id="btn-run-ocr" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white transition shrink-0">
+            <i data-lucide="scan-text" class="w-3.5 h-3.5"></i>
+            <span>Chạy OCR lại trang scan</span>
+          </button>
         </div>
       </div>
 
@@ -340,6 +363,9 @@
         colSensitivity: document.getElementById('col-sensitivity'),
         colSensitivityVal: document.getElementById('col-sensitivity-val'),
         preserveRawText: document.getElementById('preserve-raw-text'),
+        ocrLang: document.getElementById('ocr-lang'),
+        autoOcrScan: document.getElementById('auto-ocr-scan'),
+        btnRunOcr: document.getElementById('btn-run-ocr'),
         btnExportWord: document.getElementById('btn-export-word'),
         btnExportExcel: document.getElementById('btn-export-excel'),
         btnExportBoth: document.getElementById('btn-export-both'),
@@ -575,6 +601,169 @@
         return lines;
       }
 
+      // Local Browser OCR Engine for Scanned / Image-Only PDF Pages (Tesseract.js)
+      async function runOcrOnPage(page, pageNum, totalPages, lang) {
+        if (!window.Tesseract) {
+          throw new Error('Thư viện Tesseract.js chưa tải xong.');
+        }
+        const scale = 2.4;
+        const viewport = page.getViewport({ scale });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(viewport.width);
+        canvas.height = Math.round(viewport.height);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        // Light contrast boost for crisp scan table text recognition
+        try {
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const d = imgData.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            const adj = lum < 175 ? Math.max(0, lum * 0.85) : Math.min(255, lum * 1.08);
+            d[i] = d[i + 1] = d[i + 2] = adj;
+          }
+          ctx.putImageData(imgData, 0, 0);
+        } catch (e) {
+          // Proceed with original rendered canvas if pixel manipulation fails
+        }
+
+        const worker = await window.Tesseract.createWorker(lang, 1, {
+          logger: (m) => {
+            if (m && m.status) {
+              const pct = typeof m.progress === 'number' ? Math.round(m.progress * 100) : 0;
+              setProgress(true, `OCR trang ${pageNum}/${totalPages} (${lang}): ${m.status} (${pct}%)`, 15 + pct * 0.75);
+            }
+          }
+        });
+
+        try {
+          const res = await worker.recognize(canvas);
+          const words = (res && res.data && res.data.words) ? res.data.words : [];
+          const pageHeightPt = viewport.height / scale;
+          const ocrItems = [];
+
+          for (const w of words) {
+            const text = (w.text || '').trim();
+            if (!text || (typeof w.confidence === 'number' && w.confidence < 25)) continue;
+            const b = w.bbox || { x0: 0, y0: 0, x1: 20, y1: 12 };
+            const xPt = b.x0 / scale;
+            const yPt = pageHeightPt - (b.y1 / scale);
+            const widthPt = Math.max(4, (b.x1 - b.x0) / scale);
+            const heightPt = Math.max(6, (b.y1 - b.y0) / scale);
+            const fontSize = Math.max(7, Math.min(28, Math.round(heightPt * 0.82 * 10) / 10));
+
+            const hasCjk = /[぀-ヿ㐀-䶿一-鿿]/.test(text);
+            const fontClean = hasCjk ? 'MS Gothic' : 'Times New Roman';
+            const rawFontLabel = hasCjk ? 'OCR-Detected (CJK/Japanese)' : 'OCR-Detected (Latin/Vietnamese)';
+            const fontKey = `${rawFontLabel}|`;
+
+            if (!state.fontMap.has(fontKey)) {
+              state.fontMap.set(fontKey, {
+                key: fontKey,
+                rawName: rawFontLabel,
+                cleanName: fontClean,
+                targetName: fontClean,
+                bold: false,
+                italic: false,
+                sizes: new Set([Math.round(fontSize * 2) / 2]),
+                count: 1
+              });
+            } else {
+              const entry = state.fontMap.get(fontKey);
+              entry.sizes.add(Math.round(fontSize * 2) / 2);
+              entry.count += 1;
+            }
+
+            ocrItems.push({
+              str: text,
+              x: xPt,
+              y: yPt,
+              width: widthPt,
+              fontSize,
+              fontKey,
+              bold: false,
+              italic: false,
+              color: '000000',
+              hasEOL: false
+            });
+          }
+
+          return ocrItems;
+        } finally {
+          await worker.terminate();
+        }
+      }
+
+      async function runOcrForAllScannedPages() {
+        if (!state.pdfDoc || state.busy) return;
+        const scannedList = state.pages.filter((p) => p.isScanned);
+        if (!scannedList.length) {
+          showToast('Tất cả các trang đều đã có lớp văn bản gốc, không cần chạy OCR.', 'info');
+          return;
+        }
+        state.busy = true;
+        setButtonsDisabled(true);
+        const lang = el.ocrLang.value || 'vie+jpn+eng';
+        try {
+          for (const pageData of scannedList) {
+            const pdfPage = await state.pdfDoc.getPage(pageData.pageNum);
+            const ocrItems = await runOcrOnPage(pdfPage, pageData.pageNum, state.pages.length, lang);
+            pageData.items = ocrItems;
+            pageData.lines = groupItemsIntoLines(ocrItems);
+            pageData.ocrApplied = true;
+          }
+          refreshTotalsAndUi(scannedList.map((p) => p.pageNum), true);
+          showToast(`Đã hoàn tất OCR (${lang}) cho ${scannedList.length} trang scan! Bạn có thể kiểm tra trước bảng Excel và xuất file ngay.`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Lỗi khi chạy OCR: ' + (err.message || err), 'error');
+        } finally {
+          setProgress(false);
+          setButtonsDisabled(false);
+          state.busy = false;
+        }
+      }
+
+      function refreshTotalsAndUi(scannedPages, ocrDone) {
+        let totalLines = 0;
+        let totalChars = 0;
+        for (const p of state.pages) {
+          totalLines += p.lines.length;
+          for (const it of p.items) totalChars += it.str.length;
+        }
+        el.loadedFilemeta.textContent = `${formatBytes(state.fileSize)} • ${state.pages.length} trang • ${state.fontMap.size} font`;
+        el.statPages.textContent = String(state.pages.length);
+        el.statFonts.textContent = String(state.fontMap.size);
+        el.statLines.textContent = totalLines.toLocaleString('vi-VN');
+        el.statChars.textContent = totalChars.toLocaleString('vi-VN');
+
+        if (scannedPages.length > 0) {
+          el.scanBadge.classList.remove('hidden');
+          el.scanWarningBox.classList.remove('hidden');
+          if (ocrDone) {
+            el.scanBadge.textContent = 'PDF Scan (Đã OCR)';
+            el.scanWarningText.innerHTML =
+              `<strong>Đã nhận diện chữ (OCR cục bộ) cho ${scannedPages.length} trang scan (Trang ${scannedPages.join(', ')}).</strong> ` +
+              `Hãy kiểm tra nhanh ở tab <strong>Xem trước bảng Excel</strong> (đặc biệt các ghi chú viết tay/dấu mộc) trước khi xuất file.`;
+          } else {
+            el.scanBadge.textContent = 'Phát hiện trang scan';
+            el.scanWarningText.innerHTML =
+              `<strong>Phát hiện ${scannedPages.length} trang dạng ảnh/scan (không có lớp văn bản):</strong> Trang ${scannedPages.join(', ')}. ` +
+              `Bấm <strong>Chạy OCR lại trang scan</strong> để trích xuất chữ sang Excel/Word, hoặc xuất Word ở chế độ Ảnh trang.`;
+          }
+        } else {
+          el.scanBadge.classList.add('hidden');
+          el.scanWarningBox.classList.add('hidden');
+        }
+
+        renderFontAuditTable();
+        updatePageControls();
+        renderCurrentTabView();
+      }
+
       // Parse an entire PDF ArrayBuffer
       async function loadPdfData(arrayBuffer, fileName, fileSize) {
         if (!window.pdfjsLib) {
@@ -694,36 +883,36 @@
             });
           }
 
+          // Auto-run local OCR if scanned pages detected and auto-OCR enabled
+          let ocrDone = false;
+          if (scannedPages.length > 0 && el.autoOcrScan && el.autoOcrScan.checked && window.Tesseract) {
+            const lang = (el.ocrLang && el.ocrLang.value) || 'vie+jpn+eng';
+            for (const pNum of scannedPages) {
+              const pObj = state.pages[pNum - 1];
+              const pdfPage = await pdfDoc.getPage(pNum);
+              const ocrItems = await runOcrOnPage(pdfPage, pNum, numPages, lang);
+              pObj.items = ocrItems;
+              pObj.lines = groupItemsIntoLines(ocrItems);
+              pObj.ocrApplied = true;
+            }
+            ocrDone = true;
+          }
+
           // Update UI
           el.fileInfoBar.classList.remove('hidden');
           el.loadedFilename.textContent = fileName;
-          el.loadedFilemeta.textContent = `${formatBytes(fileSize)} • ${numPages} trang • ${state.fontMap.size} font`;
-          el.statPages.textContent = String(numPages);
-          el.statFonts.textContent = String(state.fontMap.size);
-          el.statLines.textContent = totalLines.toLocaleString('vi-VN');
-          el.statChars.textContent = totalChars.toLocaleString('vi-VN');
-
           el.statsRow.classList.remove('hidden');
           el.workspacePanel.classList.remove('hidden');
           el.emptyGuide.classList.add('hidden');
 
-          if (scannedPages.length > 0) {
-            el.scanBadge.classList.remove('hidden');
-            el.scanWarningBox.classList.remove('hidden');
-            el.scanWarningText.innerHTML =
-              `<strong>Phát hiện ${scannedPages.length} trang dạng ảnh/scan (không có lớp văn bản):</strong> Trang ${scannedPages.join(', ')}. ` +
-              `Khi xuất Word, hãy chọn chế độ <strong>Kết hợp</strong> hoặc <strong>Ảnh trang độ phân giải cao</strong> để không bị mất nội dung các trang này.`;
-          } else {
-            el.scanBadge.classList.add('hidden');
-            el.scanWarningBox.classList.add('hidden');
-          }
-
-          renderFontAuditTable();
-          updatePageControls();
-          renderCurrentTabView();
+          refreshTotalsAndUi(scannedPages, ocrDone);
           setButtonsDisabled(false);
           setProgress(false);
-          showToast(`Đã phân tích xong "${fileName}" (${numPages} trang, ${state.fontMap.size} font).`, 'success');
+          if (ocrDone) {
+            showToast(`Đã nhận diện OCR xong "${fileName}" (${scannedPages.length} trang scan). Kiểm tra bảng Excel rồi bấm Xuất!`, 'success');
+          } else {
+            showToast(`Đã phân tích xong "${fileName}" (${numPages} trang, ${state.fontMap.size} font).`, 'success');
+          }
         } catch (err) {
           console.error(err);
           setProgress(false);
@@ -1056,7 +1245,7 @@
 
             const children = [];
 
-            if (mode === 'visual' || (mode === 'hybrid' && pageData.isScanned)) {
+            if (mode === 'visual' || (mode === 'hybrid' && pageData.isScanned && !pageData.ocrApplied)) {
               const { bytes } = await renderPageToPngBytes(pageData.pageNum, 2.2);
               const maxDrawW = Math.round((pageWidthTwips - marginTwips * 2) / 15);
               const maxDrawH = Math.round((pageHeightTwips - marginTwips * 2) / 15);
@@ -1579,6 +1768,7 @@
         showToast('Đã sao chép văn bản gốc vào clipboard.', 'success');
       }
 
+      el.btnRunOcr.addEventListener('click', runOcrForAllScannedPages);
       el.btnExportWord.addEventListener('click', exportToWord);
       el.btnExportExcel.addEventListener('click', exportToExcel);
       el.btnExportBoth.addEventListener('click', async () => {
