@@ -1,0 +1,1595 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF Exact Studio — Chuyển đổi PDF sang Word &amp; Excel chuẩn Font</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+  <style>
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    .drop-active { border-color: #4f46e5 !important; background-color: #eef2ff !important; }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: #f1f5f9; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    .tab-active { color: #4f46e5; border-bottom: 2px solid #4f46e5; background: #f8fafc; }
+    .tab-inactive { color: #64748b; border-bottom: 2px solid transparent; }
+    .tab-inactive:hover { color: #334155; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">PDF Exact Studio</h1>
+          <p class="text-xs text-slate-500 truncate hidden sm:block">Chuyển đổi PDF sang Word (.docx) &amp; Excel (.xlsx) — Bảo toàn Font &amp; Nội dung gốc</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">100% cục bộ — Không tải lên server</span>
+          <span class="sm:hidden">Cục bộ</span>
+        </span>
+        <button id="btn-sample-pdf" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+          <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i>
+          <span>PDF mẫu</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Upload & Quick Status Row -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Dropzone -->
+      <div class="lg:col-span-7">
+        <div id="dropzone" class="bg-white border-2 border-dashed border-slate-300 rounded-2xl p-6 sm:p-8 text-center transition cursor-pointer hover:border-indigo-400 hover:bg-slate-50/70">
+          <input id="file-input" type="file" accept="application/pdf,.pdf" class="hidden">
+          <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-3">
+            <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+          </div>
+          <p class="text-sm sm:text-base font-semibold text-slate-800">Kéo thả file PDF vào đây hoặc bấm để chọn file</p>
+          <p class="text-xs text-slate-500 mt-1">Hỗ trợ tiếng Việt, tiếng Nhật (CJK), tiếng Anh • Giữ nguyên ký tự, font chữ, cỡ chữ, màu sắc &amp; cấu trúc bảng</p>
+          <div id="file-info-bar" class="hidden mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-left">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                <i data-lucide="file-text" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0">
+                <p id="loaded-filename" class="text-sm font-semibold text-slate-800 truncate"></p>
+                <p id="loaded-filemeta" class="text-xs text-slate-500"></p>
+              </div>
+            </div>
+            <button id="btn-clear-file" type="button" class="text-xs font-medium text-slate-500 hover:text-rose-600 px-2.5 py-1 rounded-md hover:bg-rose-50 transition">
+              Xóa file
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Export Controls Card -->
+      <div class="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-sm">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+              <i data-lucide="sliders-horizontal" class="w-4 h-4 text-indigo-600"></i>
+              Tùy chọn chuyển đổi
+            </h2>
+            <span id="scan-badge" class="hidden text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+              Phát hiện trang scan
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="word-mode" class="block text-xs font-medium text-slate-600 mb-1">Chế độ xuất Word (.docx)</label>
+              <select id="word-mode" class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="editable">Chuẩn Font &amp; Văn bản (Chỉnh sửa được)</option>
+                <option value="hybrid">Kết hợp (Chữ chuẩn + Ảnh trang scan)</option>
+                <option value="visual">Ảnh trang độ phân giải cao (100% bố cục)</option>
+              </select>
+            </div>
+            <div>
+              <label for="excel-sheet-mode" class="block text-xs font-medium text-slate-600 mb-1">Cấu trúc Sheet Excel</label>
+              <select id="excel-sheet-mode" class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="per-page">Mỗi trang PDF = 1 Sheet</option>
+                <option value="single">Gộp tất cả trang vào 1 Sheet</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="col-sensitivity" class="text-xs font-medium text-slate-600">Độ nhạy tách cột Excel</label>
+                <span id="col-sensitivity-val" class="text-xs font-semibold text-indigo-600">12 pt</span>
+              </div>
+              <input id="col-sensitivity" type="range" min="4" max="36" step="2" value="12" class="w-full accent-indigo-600">
+            </div>
+            <label class="flex items-start gap-2 text-xs text-slate-700 cursor-pointer pt-2 sm:pt-4">
+              <input id="preserve-raw-text" type="checkbox" checked class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+              <span>Giữ nguyên chuỗi 100% (không tự đổi mã số như 00124 thành 124)</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="space-y-2 pt-2 border-t border-slate-100">
+          <div class="grid grid-cols-2 gap-2.5">
+            <button id="btn-export-word" type="button" disabled class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-sm">
+              <i data-lucide="file-text" class="w-4 h-4"></i>
+              Xuất Word
+            </button>
+            <button id="btn-export-excel" type="button" disabled class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-sm">
+              <i data-lucide="table" class="w-4 h-4"></i>
+              Xuất Excel
+            </button>
+          </div>
+          <button id="btn-export-both" type="button" disabled class="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            Xuất cả Word (.docx) &amp; Excel (.xlsx)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Progress Bar -->
+    <div id="progress-wrap" class="hidden bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="flex items-center justify-between text-xs font-medium mb-1.5">
+        <span id="progress-label" class="text-slate-700">Đang xử lý...</span>
+        <span id="progress-pct" class="text-indigo-600 font-semibold">0%</span>
+      </div>
+      <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+        <div id="progress-bar" class="h-full bg-indigo-600 transition-all duration-200" style="width: 0%"></div>
+      </div>
+    </div>
+
+    <!-- Summary Metrics -->
+    <section id="stats-row" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="bg-white border border-slate-200 rounded-xl p-3.5">
+        <p class="text-xs text-slate-500">Số trang PDF</p>
+        <p id="stat-pages" class="text-xl font-bold text-slate-900 mt-0.5">0</p>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3.5">
+        <p class="text-xs text-slate-500">Số Font phát hiện</p>
+        <p id="stat-fonts" class="text-xl font-bold text-indigo-600 mt-0.5">0</p>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3.5">
+        <p class="text-xs text-slate-500">Tổng dòng / đoạn</p>
+        <p id="stat-lines" class="text-xl font-bold text-slate-900 mt-0.5">0</p>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3.5">
+        <p class="text-xs text-slate-500">Tổng ký tự bảo toàn</p>
+        <p id="stat-chars" class="text-xl font-bold text-emerald-600 mt-0.5">0</p>
+      </div>
+    </section>
+
+    <!-- Inspection & Preview Tabs -->
+    <section id="workspace-panel" class="hidden bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+      <div class="flex flex-wrap items-center justify-between border-b border-slate-200 px-3 sm:px-5 bg-white">
+        <div class="flex items-center gap-1 overflow-x-auto">
+          <button type="button" data-tab="fonts" class="tab-btn tab-active px-3.5 py-3 text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-1.5">
+            <i data-lucide="type" class="w-4 h-4"></i>
+            Kiểm tra Font chữ
+          </button>
+          <button type="button" data-tab="excel" class="tab-btn tab-inactive px-3.5 py-3 text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-1.5">
+            <i data-lucide="grid-3x3" class="w-4 h-4"></i>
+            Xem trước bảng Excel
+          </button>
+          <button type="button" data-tab="pdf" class="tab-btn tab-inactive px-3.5 py-3 text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-1.5">
+            <i data-lucide="eye" class="w-4 h-4"></i>
+            Xem PDF gốc
+          </button>
+          <button type="button" data-tab="raw" class="tab-btn tab-inactive px-3.5 py-3 text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-1.5">
+            <i data-lucide="align-left" class="w-4 h-4"></i>
+            Đối chiếu văn bản gốc
+          </button>
+        </div>
+        <div id="page-nav" class="flex items-center gap-2 py-2">
+          <button id="btn-prev-page" type="button" class="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-40" title="Trang trước">
+            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+          </button>
+          <span id="page-indicator" class="text-xs font-medium text-slate-600 min-w-[72px] text-center">Trang 1 / 1</span>
+          <button id="btn-next-page" type="button" class="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-40" title="Trang sau">
+            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab 1: Font Audit -->
+      <div id="tab-fonts" class="tab-pane p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-slate-800">Bảng ánh xạ Font chữ từ PDF sang Word / Excel</h3>
+            <p class="text-xs text-slate-500">Hệ thống tự động loại bỏ tiền tố subset (VD: <code class="bg-slate-100 px-1 rounded">ABCDEE+</code>) và giữ đúng tên font gốc. Bạn có thể tùy chỉnh tên font đầu ra nếu máy chưa cài font nhúng.</p>
+          </div>
+          <button id="btn-reset-fonts" type="button" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 px-2.5 py-1.5 rounded-lg hover:bg-indigo-50 transition">
+            Khôi phục tên Font gốc
+          </button>
+        </div>
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+              <tr>
+                <th class="py-2.5 px-3 font-semibold">Tên Font gốc trong PDF</th>
+                <th class="py-2.5 px-3 font-semibold">Tên Font xuất ra Word / Excel</th>
+                <th class="py-2.5 px-3 font-semibold">Kiểu</th>
+                <th class="py-2.5 px-3 font-semibold text-right">Cỡ chữ (pt)</th>
+                <th class="py-2.5 px-3 font-semibold text-right">Số đoạn</th>
+              </tr>
+            </thead>
+            <tbody id="font-audit-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+        <div id="scan-warning-box" class="hidden p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-2.5">
+          <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5 text-amber-600"></i>
+          <div id="scan-warning-text"></div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Excel Preview -->
+      <div id="tab-excel" class="tab-pane hidden p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-xs text-slate-500">Xem trước cấu trúc hàng &amp; cột của trang hiện tại. Kéo thanh <strong>Độ nhạy tách cột Excel</strong> ở trên để tinh chỉnh việc gom/tách cột theo đúng bảng gốc.</p>
+          <span id="excel-preview-dim" class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">0 hàng × 0 cột</span>
+        </div>
+        <div class="overflow-auto max-h-[500px] border border-slate-200 rounded-xl custom-scroll">
+          <table id="excel-preview-table" class="w-full border-collapse text-xs"></table>
+        </div>
+      </div>
+
+      <!-- Tab 3: Original PDF Render -->
+      <div id="tab-pdf" class="tab-pane hidden p-4 sm:p-5 bg-slate-100/70">
+        <div class="flex justify-center overflow-auto max-h-[600px] custom-scroll">
+          <canvas id="pdf-canvas" class="bg-white shadow-md rounded-lg max-w-full h-auto"></canvas>
+        </div>
+      </div>
+
+      <!-- Tab 4: Raw Extracted Text Verifier -->
+      <div id="tab-raw" class="tab-pane hidden p-4 sm:p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <p class="text-xs text-slate-500">Toàn bộ nội dung trích xuất nguyên bản (100% không chỉnh sửa) của trang hiện tại:</p>
+          <button id="btn-copy-raw" type="button" class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            Sao chép trang này
+          </button>
+        </div>
+        <pre id="raw-text-box" class="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-800 whitespace-pre-wrap font-mono max-h-[480px] overflow-auto custom-scroll"></pre>
+      </div>
+    </section>
+
+    <!-- Empty State Guide -->
+    <section id="empty-guide" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="bg-white border border-slate-200 rounded-2xl p-5">
+        <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-3">
+          <i data-lucide="type" class="w-5 h-5"></i>
+        </div>
+        <h3 class="text-sm font-bold text-slate-800">Chuẩn Font &amp; Cỡ chữ</h3>
+        <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">Trích xuất trực tiếp tên font gốc (Times New Roman, Arial, Calibri, MS Gothic, Meiryo...), cỡ chữ (pt), in đậm, in nghiêng và màu chữ cho cả Word và Excel.</p>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-2xl p-5">
+        <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3">
+          <i data-lucide="check-check" class="w-5 h-5"></i>
+        </div>
+        <h3 class="text-sm font-bold text-slate-800">Bảo toàn 100% nội dung</h3>
+        <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">Không dùng AI viết lại, không tự động sửa ký tự, hỗ trợ đầy đủ tiếng Việt Unicode và tiếng Nhật (CMaps), giữ nguyên mã số có số 0 ở đầu khi xuất Excel.</p>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-2xl p-5">
+        <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3">
+          <i data-lucide="lock" class="w-5 h-5"></i>
+        </div>
+        <h3 class="text-sm font-bold text-slate-800">Bảo mật tuyệt đối</h3>
+        <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">Mọi bước đọc PDF và tạo file .docx / .xlsx diễn ra hoàn toàn trên trình duyệt của bạn — phù hợp cả với tài liệu kỹ thuật và hồ sơ nội bộ.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Configure PDF.js worker
+      if (window.pdfjsLib) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      }
+
+      // Application State
+      const state = {
+        pdfDoc: null,
+        fileName: '',
+        fileSize: 0,
+        pages: [], // { pageNum, widthPt, heightPt, items: [], lines: [], isScanned: bool }
+        fontMap: new Map(), // rawFontKey -> { rawName, cleanName, targetName, bold, italic, sizes: Set, count }
+        currentPage: 1,
+        activeTab: 'fonts',
+        colSensitivity: 12,
+        busy: false
+      };
+
+      // DOM Elements
+      const el = {
+        dropzone: document.getElementById('dropzone'),
+        fileInput: document.getElementById('file-input'),
+        fileInfoBar: document.getElementById('file-info-bar'),
+        loadedFilename: document.getElementById('loaded-filename'),
+        loadedFilemeta: document.getElementById('loaded-filemeta'),
+        btnClearFile: document.getElementById('btn-clear-file'),
+        btnSamplePdf: document.getElementById('btn-sample-pdf'),
+        wordMode: document.getElementById('word-mode'),
+        excelSheetMode: document.getElementById('excel-sheet-mode'),
+        colSensitivity: document.getElementById('col-sensitivity'),
+        colSensitivityVal: document.getElementById('col-sensitivity-val'),
+        preserveRawText: document.getElementById('preserve-raw-text'),
+        btnExportWord: document.getElementById('btn-export-word'),
+        btnExportExcel: document.getElementById('btn-export-excel'),
+        btnExportBoth: document.getElementById('btn-export-both'),
+        progressWrap: document.getElementById('progress-wrap'),
+        progressLabel: document.getElementById('progress-label'),
+        progressPct: document.getElementById('progress-pct'),
+        progressBar: document.getElementById('progress-bar'),
+        statsRow: document.getElementById('stats-row'),
+        statPages: document.getElementById('stat-pages'),
+        statFonts: document.getElementById('stat-fonts'),
+        statLines: document.getElementById('stat-lines'),
+        statChars: document.getElementById('stat-chars'),
+        workspacePanel: document.getElementById('workspace-panel'),
+        emptyGuide: document.getElementById('empty-guide'),
+        fontAuditTbody: document.getElementById('font-audit-tbody'),
+        btnResetFonts: document.getElementById('btn-reset-fonts'),
+        scanBadge: document.getElementById('scan-badge'),
+        scanWarningBox: document.getElementById('scan-warning-box'),
+        scanWarningText: document.getElementById('scan-warning-text'),
+        excelPreviewTable: document.getElementById('excel-preview-table'),
+        excelPreviewDim: document.getElementById('excel-preview-dim'),
+        pdfCanvas: document.getElementById('pdf-canvas'),
+        rawTextBox: document.getElementById('raw-text-box'),
+        btnCopyRaw: document.getElementById('btn-copy-raw'),
+        btnPrevPage: document.getElementById('btn-prev-page'),
+        btnNextPage: document.getElementById('btn-next-page'),
+        pageIndicator: document.getElementById('page-indicator'),
+        toastContainer: document.getElementById('toast-container')
+      };
+
+      // Toast Notification Helper
+      function showToast(message, type) {
+        const colors = {
+          success: 'bg-emerald-600 text-white',
+          error: 'bg-rose-600 text-white',
+          info: 'bg-slate-900 text-white',
+          warning: 'bg-amber-500 text-white'
+        };
+        const toast = document.createElement('div');
+        toast.className = `px-4 py-3 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2 transition-all duration-300 ${colors[type] || colors.info}`;
+        toast.textContent = message;
+        el.toastContainer.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          setTimeout(() => toast.remove(), 300);
+        }, 3800);
+      }
+
+      function setProgress(show, label, pct) {
+        if (!show) {
+          el.progressWrap.classList.add('hidden');
+          return;
+        }
+        el.progressWrap.classList.remove('hidden');
+        el.progressLabel.textContent = label;
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        el.progressPct.textContent = clamped + '%';
+        el.progressBar.style.width = clamped + '%';
+      }
+
+      function formatBytes(bytes) {
+        if (!bytes) return '0 B';
+        const k = 1024;
+        const sizes = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return (bytes / Math.pow(k, i)).toFixed(1) + ' ' + sizes[i];
+      }
+
+      // Normalize PDF PostScript / Subset Font Names to exact Windows / Office Font Names
+      function parseFontInfo(rawName, styleFontFamily) {
+        let name = (rawName || styleFontFamily || 'Times New Roman').trim();
+        // Strip 6-letter PDF subset prefix e.g. ABCDEE+TimesNewRomanPSMT
+        name = name.replace(/^[A-Z]{6}\+/, '');
+
+        const lower = name.toLowerCase();
+        const bold = /bold|black|heavy|semibold|demi|(?:-|_)bd\b|w6|w7|w8/.test(lower);
+        const italic = /italic|oblique|slant|(?:-|_)it\b/.test(lower);
+
+        // Clean style suffixes
+        let base = name
+          .replace(/PS-?(Bold|Italic|BoldItalic|Oblique)?MT$/i, '')
+          .replace(/PSMT$/i, '')
+          .replace(/MT$/i, '')
+          .replace(/-(BoldItalic|BoldOblique|Bold|Italic|Oblique|Regular|Roman|Medium|Light|SemiBold|ExtraBold|Thin)$/i, '')
+          .replace(/(BoldItalic|BoldOblique|Bold|Italic|Oblique|Regular)$/i, '')
+          .replace(/[,_]+$/, '')
+          .trim();
+
+        const aliasMap = {
+          'times': 'Times New Roman',
+          'timesnewroman': 'Times New Roman',
+          'times-roman': 'Times New Roman',
+          'timesroman': 'Times New Roman',
+          'helvetica': 'Arial',
+          'helveticaneue': 'Arial',
+          'arial': 'Arial',
+          'arialunicode': 'Arial Unicode MS',
+          'arialunicodems': 'Arial Unicode MS',
+          'calibri': 'Calibri',
+          'cambria': 'Cambria',
+          'tahoma': 'Tahoma',
+          'verdana': 'Verdana',
+          'georgia': 'Georgia',
+          'courier': 'Courier New',
+          'couriernew': 'Courier New',
+          'consolas': 'Consolas',
+          'segoeui': 'Segoe UI',
+          'roboto': 'Roboto',
+          'notosans': 'Noto Sans',
+          'notoserif': 'Noto Serif',
+          'opensans': 'Open Sans',
+          'bevietnampro': 'Be Vietnam Pro',
+          'inter': 'Inter',
+          'msgothic': 'MS Gothic',
+          'ms-gothic': 'MS Gothic',
+          'mspgothic': 'MS PGothic',
+          'ms-pgothic': 'MS PGothic',
+          'msmincho': 'MS Mincho',
+          'ms-mincho': 'MS Mincho',
+          'mspmincho': 'MS PMincho',
+          'meiryo': 'Meiryo',
+          'yugothic': 'Yu Gothic',
+          'yumincho': 'Yu Mincho',
+          'simsun': 'SimSun',
+          'simhei': 'SimHei',
+          'malgungothic': 'Malgun Gothic'
+        };
+
+        const normalizedKey = base.toLowerCase().replace(/[\s\-_]+/g, '');
+        let cleanName = aliasMap[normalizedKey];
+
+        if (!cleanName) {
+          // Insert spaces in CamelCase names if needed
+          cleanName = base.replace(/([a-z])([A-Z])/g, '$1 $2').trim();
+          if (!cleanName || /^g_d\d+_f\d+$/i.test(cleanName)) {
+            const fam = (styleFontFamily || '').toLowerCase();
+            if (fam.includes('serif') && !fam.includes('sans')) cleanName = 'Times New Roman';
+            else if (fam.includes('mono')) cleanName = 'Courier New';
+            else cleanName = 'Arial';
+          }
+        }
+
+        return { rawName: name, cleanName, bold, italic };
+      }
+
+      // Extract text colors from PDF operator list aligned with text items
+      function rgbToHex(r, g, b) {
+        const toHex = (v) => {
+          const n = Math.max(0, Math.min(255, Math.round(v <= 1 ? v * 255 : v)));
+          return n.toString(16).padStart(2, '0').toUpperCase();
+        };
+        return toHex(r) + toHex(g) + toHex(b);
+      }
+
+      async function extractTextColors(page) {
+        const colors = [];
+        try {
+          const opList = await page.getOperatorList();
+          const OPS = window.pdfjsLib.OPS;
+          let currentHex = '000000';
+          const colorStack = [];
+
+          for (let i = 0; i < opList.fnArray.length; i++) {
+            const fn = opList.fnArray[i];
+            const args = opList.argsArray[i];
+
+            if (fn === OPS.save) {
+              colorStack.push(currentHex);
+            } else if (fn === OPS.restore) {
+              if (colorStack.length > 0) currentHex = colorStack.pop();
+            } else if (fn === OPS.setFillRGBColor && args && args.length >= 3) {
+              currentHex = rgbToHex(args[0], args[1], args[2]);
+            } else if (fn === OPS.setFillGray && args && args.length >= 1) {
+              const g = args[0];
+              currentHex = rgbToHex(g, g, g);
+            } else if (fn === OPS.setFillCMYKColor && args && args.length >= 4) {
+              const [c, m, y, k] = args;
+              const r = (1 - c) * (1 - k);
+              const g = (1 - m) * (1 - k);
+              const b = (1 - y) * (1 - k);
+              currentHex = rgbToHex(r, g, b);
+            } else if (fn === OPS.showText || fn === OPS.showSpacedText) {
+              colors.push(currentHex);
+            }
+          }
+        } catch (err) {
+          // Safe fallback to default black if operator list cannot be inspected
+        }
+        return colors;
+      }
+
+      // Group raw text items into sorted lines
+      function groupItemsIntoLines(items) {
+        if (!items.length) return [];
+        // Sort top-to-bottom (higher Y in PDF coords comes first), then left-to-right
+        const sorted = [...items].sort((a, b) => {
+          const dy = b.y - a.y;
+          const tol = Math.max(2.5, Math.min(a.fontSize, b.fontSize) * 0.45);
+          if (Math.abs(dy) > tol) return dy;
+          return a.x - b.x;
+        });
+
+        const lines = [];
+        for (const item of sorted) {
+          let placed = false;
+          for (let i = lines.length - 1; i >= Math.max(0, lines.length - 5); i--) {
+            const line = lines[i];
+            const tol = Math.max(2.5, Math.min(line.avgFontSize, item.fontSize) * 0.45);
+            if (Math.abs(line.y - item.y) <= tol) {
+              line.items.push(item);
+              placed = true;
+              break;
+            }
+          }
+          if (!placed) {
+            lines.push({
+              y: item.y,
+              avgFontSize: item.fontSize,
+              items: [item]
+            });
+          }
+        }
+
+        // Sort items within each line left-to-right and compute line metrics
+        lines.sort((a, b) => b.y - a.y);
+        for (const line of lines) {
+          line.items.sort((a, b) => a.x - b.x);
+          line.minX = line.items[0].x;
+          const last = line.items[line.items.length - 1];
+          line.maxX = last.x + last.width;
+          line.maxFontSize = Math.max(...line.items.map((it) => it.fontSize));
+        }
+        return lines;
+      }
+
+      // Parse an entire PDF ArrayBuffer
+      async function loadPdfData(arrayBuffer, fileName, fileSize) {
+        if (!window.pdfjsLib) {
+          showToast('Không thể tải thư viện PDF.js. Vui lòng kiểm tra kết nối mạng.', 'error');
+          return;
+        }
+        state.busy = true;
+        setButtonsDisabled(true);
+        setProgress(true, 'Đang đọc cấu trúc PDF và trích xuất font chữ...', 5);
+
+        try {
+          const loadingTask = window.pdfjsLib.getDocument({
+            data: arrayBuffer,
+            cMapUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',
+            cMapPacked: true,
+            standardFontDataUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/standard_fonts/'
+          });
+
+          const pdfDoc = await loadingTask.promise;
+          state.pdfDoc = pdfDoc;
+          state.fileName = fileName;
+          state.fileSize = fileSize;
+          state.pages = [];
+          state.fontMap = new Map();
+          state.currentPage = 1;
+
+          const numPages = pdfDoc.numPages;
+          let totalLines = 0;
+          let totalChars = 0;
+          const scannedPages = [];
+
+          for (let p = 1; p <= numPages; p++) {
+            setProgress(true, `Đang phân tích trang ${p} / ${numPages}...`, 5 + (p / numPages) * 90);
+            const page = await pdfDoc.getPage(p);
+            const viewport = page.getViewport({ scale: 1.0 });
+            const textContent = await page.getTextContent({ includeMarkedContent: false });
+            const opColors = await extractTextColors(page);
+
+            // Resolve real font names via page.commonObjs where available
+            const styles = textContent.styles || {};
+            const items = [];
+            let colorIdx = 0;
+
+            for (const rawItem of textContent.items) {
+              if (typeof rawItem.str !== 'string') continue;
+              const str = rawItem.str;
+              if (str.length === 0) continue;
+
+              const tx = rawItem.transform; // [scaleX, skewY, skewX, scaleY, x, y]
+              const fontSize = Math.max(4, Math.round(Math.hypot(tx[2], tx[3]) * 10) / 10 || Math.round(Math.hypot(tx[0], tx[1]) * 10) / 10 || 11);
+              const x = tx[4];
+              const y = tx[5];
+              const width = rawItem.width || str.length * fontSize * 0.5;
+
+              const pdfFontId = rawItem.fontName || 'default';
+              let resolvedRawFontName = pdfFontId;
+              try {
+                if (page.commonObjs && page.commonObjs.has(pdfFontId)) {
+                  const fontObj = page.commonObjs.get(pdfFontId);
+                  if (fontObj && fontObj.name) resolvedRawFontName = fontObj.name;
+                }
+              } catch (e) {
+                // Keep pdfFontId fallback
+              }
+
+              const styleObj = styles[pdfFontId] || {};
+              const parsed = parseFontInfo(resolvedRawFontName, styleObj.fontFamily);
+              const fontKey = `${parsed.rawName}|${parsed.bold ? 'B' : ''}${parsed.italic ? 'I' : ''}`;
+
+              if (!state.fontMap.has(fontKey)) {
+                state.fontMap.set(fontKey, {
+                  key: fontKey,
+                  rawName: parsed.rawName,
+                  cleanName: parsed.cleanName,
+                  targetName: parsed.cleanName,
+                  bold: parsed.bold,
+                  italic: parsed.italic,
+                  sizes: new Set([Math.round(fontSize * 2) / 2]),
+                  count: 1
+                });
+              } else {
+                const entry = state.fontMap.get(fontKey);
+                entry.sizes.add(Math.round(fontSize * 2) / 2);
+                entry.count += 1;
+              }
+
+              const hexColor = opColors[colorIdx] || '000000';
+              if (str.trim().length > 0) colorIdx++;
+
+              items.push({
+                str,
+                x,
+                y,
+                width,
+                fontSize,
+                fontKey,
+                bold: parsed.bold,
+                italic: parsed.italic,
+                color: hexColor,
+                hasEOL: Boolean(rawItem.hasEOL)
+              });
+              totalChars += str.length;
+            }
+
+            const lines = groupItemsIntoLines(items);
+            totalLines += lines.length;
+            const isScanned = items.filter((it) => it.str.trim().length > 0).length === 0;
+            if (isScanned) scannedPages.push(p);
+
+            state.pages.push({
+              pageNum: p,
+              widthPt: viewport.width,
+              heightPt: viewport.height,
+              items,
+              lines,
+              isScanned
+            });
+          }
+
+          // Update UI
+          el.fileInfoBar.classList.remove('hidden');
+          el.loadedFilename.textContent = fileName;
+          el.loadedFilemeta.textContent = `${formatBytes(fileSize)} • ${numPages} trang • ${state.fontMap.size} font`;
+          el.statPages.textContent = String(numPages);
+          el.statFonts.textContent = String(state.fontMap.size);
+          el.statLines.textContent = totalLines.toLocaleString('vi-VN');
+          el.statChars.textContent = totalChars.toLocaleString('vi-VN');
+
+          el.statsRow.classList.remove('hidden');
+          el.workspacePanel.classList.remove('hidden');
+          el.emptyGuide.classList.add('hidden');
+
+          if (scannedPages.length > 0) {
+            el.scanBadge.classList.remove('hidden');
+            el.scanWarningBox.classList.remove('hidden');
+            el.scanWarningText.innerHTML =
+              `<strong>Phát hiện ${scannedPages.length} trang dạng ảnh/scan (không có lớp văn bản):</strong> Trang ${scannedPages.join(', ')}. ` +
+              `Khi xuất Word, hãy chọn chế độ <strong>Kết hợp</strong> hoặc <strong>Ảnh trang độ phân giải cao</strong> để không bị mất nội dung các trang này.`;
+          } else {
+            el.scanBadge.classList.add('hidden');
+            el.scanWarningBox.classList.add('hidden');
+          }
+
+          renderFontAuditTable();
+          updatePageControls();
+          renderCurrentTabView();
+          setButtonsDisabled(false);
+          setProgress(false);
+          showToast(`Đã phân tích xong "${fileName}" (${numPages} trang, ${state.fontMap.size} font).`, 'success');
+        } catch (err) {
+          console.error(err);
+          setProgress(false);
+          showToast('Lỗi khi đọc file PDF: ' + (err.message || 'File có thể bị khóa mật khẩu hoặc hỏng.'), 'error');
+        } finally {
+          state.busy = false;
+        }
+      }
+
+      function setButtonsDisabled(disabled) {
+        el.btnExportWord.disabled = disabled;
+        el.btnExportExcel.disabled = disabled;
+        el.btnExportBoth.disabled = disabled;
+      }
+
+      function getTargetFont(fontKey) {
+        const entry = state.fontMap.get(fontKey);
+        return entry ? entry.targetName : 'Times New Roman';
+      }
+
+      // Render Font Audit Table
+      function renderFontAuditTable() {
+        el.fontAuditTbody.innerHTML = '';
+        if (state.fontMap.size === 0) {
+          el.fontAuditTbody.innerHTML =
+            '<tr><td colspan="5" class="py-6 text-center text-slate-400">Không phát hiện lớp văn bản/font nào trong file PDF này (có thể là file scan).</td></tr>';
+          return;
+        }
+
+        const entries = Array.from(state.fontMap.values()).sort((a, b) => b.count - a.count);
+        for (const entry of entries) {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50/80';
+
+          const sizesArr = Array.from(entry.sizes).sort((a, b) => a - b);
+          const styleBadges = [];
+          if (entry.bold) styleBadges.push('<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold">B</span>');
+          if (entry.italic) styleBadges.push('<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 italic">I</span>');
+          if (!styleBadges.length) styleBadges.push('<span class="text-slate-400">Thường</span>');
+
+          tr.innerHTML = `
+            <td class="py-2.5 px-3 font-mono text-slate-700">${escapeHtml(entry.rawName)}</td>
+            <td class="py-2.5 px-3">
+              <input type="text" data-font-key="${escapeHtml(entry.key)}" value="${escapeHtml(entry.targetName)}"
+                class="font-target-input w-full max-w-[240px] px-2 py-1 text-xs rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </td>
+            <td class="py-2.5 px-3 space-x-1">${styleBadges.join(' ')}</td>
+            <td class="py-2.5 px-3 text-right text-slate-600">${sizesArr.join(', ')}</td>
+            <td class="py-2.5 px-3 text-right font-semibold text-slate-700">${entry.count}</td>
+          `;
+          el.fontAuditTbody.appendChild(tr);
+        }
+
+        el.fontAuditTbody.querySelectorAll('.font-target-input').forEach((input) => {
+          input.addEventListener('input', (e) => {
+            const key = e.target.getAttribute('data-font-key');
+            const entry = state.fontMap.get(key);
+            if (entry) {
+              entry.targetName = e.target.value.trim() || entry.cleanName;
+            }
+          });
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // Build structured Excel Grid for a single page using adaptive X-column clustering
+      function buildPageGrid(pageData, gapThresholdPt) {
+        if (!pageData || !pageData.lines.length) {
+          return { rows: [], colCount: 0, colWidths: [] };
+        }
+
+        // Step 1: Merge adjacent items within the same line that are closer than gapThresholdPt into cells
+        const lineCells = pageData.lines.map((line) => {
+          const cells = [];
+          for (const item of line.items) {
+            if (!cells.length) {
+              cells.push({
+                x: item.x,
+                endX: item.x + item.width,
+                runs: [item]
+              });
+            } else {
+              const prev = cells[cells.length - 1];
+              const gap = item.x - prev.endX;
+              if (gap <= gapThresholdPt) {
+                // Insert a single space if visually separated by a word gap
+                const spaceGap = Math.max(1.5, item.fontSize * 0.22);
+                const prevLastRun = prev.runs[prev.runs.length - 1];
+                if (gap > spaceGap && !prevLastRun.str.endsWith(' ') && !item.str.startsWith(' ')) {
+                  prev.runs.push({ ...item, str: ' ' });
+                }
+                prev.runs.push(item);
+                prev.endX = Math.max(prev.endX, item.x + item.width);
+              } else {
+                cells.push({
+                  x: item.x,
+                  endX: item.x + item.width,
+                  runs: [item]
+                });
+              }
+            }
+          }
+          return cells;
+        });
+
+        // Step 2: Cluster cell start X positions across the page to find shared column anchors
+        const allXs = [];
+        for (const cells of lineCells) {
+          for (const c of cells) allXs.push(c.x);
+        }
+        allXs.sort((a, b) => a - b);
+
+        const colAnchors = [];
+        const anchorTol = Math.max(10, gapThresholdPt * 1.15);
+        for (const x of allXs) {
+          if (!colAnchors.length || x - colAnchors[colAnchors.length - 1].maxX > anchorTol) {
+            colAnchors.push({ sum: x, count: 1, minX: x, maxX: x, center: x });
+          } else {
+            const last = colAnchors[colAnchors.length - 1];
+            last.sum += x;
+            last.count += 1;
+            last.maxX = x;
+            last.center = last.sum / last.count;
+          }
+        }
+
+        const colCount = Math.max(1, colAnchors.length);
+        const colMaxLen = new Array(colCount).fill(8);
+
+        // Step 3: Place each line's cells into their nearest column index without overwriting
+        const rows = lineCells.map((cells) => {
+          const row = new Array(colCount).fill(null);
+          for (const cell of cells) {
+            let bestCol = 0;
+            let bestDist = Infinity;
+            for (let c = 0; c < colAnchors.length; c++) {
+              const dist = Math.abs(cell.x - colAnchors[c].center);
+              if (dist < bestDist) {
+                bestDist = dist;
+                bestCol = c;
+              }
+            }
+            if (row[bestCol] === null) {
+              row[bestCol] = cell.runs;
+            } else {
+              // Find next empty column to the right, or append to current cell
+              let placed = false;
+              for (let c = bestCol + 1; c < colCount; c++) {
+                if (row[c] === null) {
+                  row[c] = cell.runs;
+                  placed = true;
+                  break;
+                }
+              }
+              if (!placed) {
+                row[bestCol] = [...row[bestCol], { ...cell.runs[0], str: ' ' }, ...cell.runs];
+              }
+            }
+          }
+
+          // Track column widths
+          for (let c = 0; c < colCount; c++) {
+            if (row[c]) {
+              const txt = row[c].map((r) => r.str).join('');
+              colMaxLen[c] = Math.min(60, Math.max(colMaxLen[c], txt.length + 3));
+            }
+          }
+          return row;
+        });
+
+        return { rows, colCount, colWidths: colMaxLen };
+      }
+
+      // Render Excel Preview Table for current page
+      function renderExcelPreview() {
+        const pageData = state.pages[state.currentPage - 1];
+        if (!pageData) return;
+
+        const grid = buildPageGrid(pageData, state.colSensitivity);
+        el.excelPreviewDim.textContent = `${grid.rows.length} hàng × ${grid.colCount} cột`;
+
+        if (!grid.rows.length) {
+          el.excelPreviewTable.innerHTML =
+            '<tbody><tr><td class="p-6 text-center text-slate-400">Trang này không có dữ liệu văn bản để tạo bảng Excel.</td></tr></tbody>';
+          return;
+        }
+
+        let html = '<thead class="bg-slate-100 sticky top-0 z-10"><tr><th class="border border-slate-200 px-2 py-1.5 text-slate-400 font-medium w-10 text-center">#</th>';
+        for (let c = 0; c < grid.colCount; c++) {
+          html += `<th class="border border-slate-200 px-2.5 py-1.5 text-slate-600 font-semibold text-center">${excelColLetter(c)}</th>`;
+        }
+        html += '</tr></thead><tbody>';
+
+        grid.rows.forEach((row, rIdx) => {
+          html += '<tr>';
+          html += `<td class="border border-slate-200 bg-slate-50 px-2 py-1 text-slate-400 text-center font-mono">${rIdx + 1}</td>`;
+          for (let c = 0; c < grid.colCount; c++) {
+            const runs = row[c];
+            if (!runs) {
+              html += '<td class="border border-slate-200 px-2.5 py-1"></td>';
+            } else {
+              const first = runs[0];
+              const fontName = getTargetFont(first.fontKey);
+              const styleStr = `font-family: '${escapeHtml(fontName)}', sans-serif; font-weight: ${first.bold ? '700' : '400'}; font-style: ${first.italic ? 'italic' : 'normal'}; color: #${first.color};`;
+              const text = runs.map((r) => r.str).join('');
+              html += `<td class="border border-slate-200 px-2.5 py-1.5 whitespace-nowrap" style="${styleStr}">${escapeHtml(text)}</td>`;
+            }
+          }
+          html += '</tr>';
+        });
+        html += '</tbody>';
+        el.excelPreviewTable.innerHTML = html;
+      }
+
+      function excelColLetter(index) {
+        let letter = '';
+        let n = index + 1;
+        while (n > 0) {
+          const rem = (n - 1) % 26;
+          letter = String.fromCharCode(65 + rem) + letter;
+          n = Math.floor((n - 1) / 26);
+        }
+        return letter;
+      }
+
+      // Render PDF Page to Canvas
+      async function renderPdfPagePreview() {
+        if (!state.pdfDoc) return;
+        const page = await state.pdfDoc.getPage(state.currentPage);
+        const viewport = page.getViewport({ scale: 1.35 });
+        const canvas = el.pdfCanvas;
+        const ctx = canvas.getContext('2d');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await page.render({ canvasContext: ctx, viewport }).promise;
+      }
+
+      // Render Raw Extracted Text Verifier
+      function renderRawTextPreview() {
+        const pageData = state.pages[state.currentPage - 1];
+        if (!pageData) return;
+        if (!pageData.lines.length) {
+          el.rawTextBox.textContent = '(Trang này không có lớp văn bản — có thể là trang ảnh/scan)';
+          return;
+        }
+        const text = pageData.lines
+          .map((line) => {
+            let lineStr = '';
+            for (let i = 0; i < line.items.length; i++) {
+              const it = line.items[i];
+              if (i > 0) {
+                const prev = line.items[i - 1];
+                const gap = it.x - (prev.x + prev.width);
+                if (gap > Math.max(1.5, it.fontSize * 0.22) && !lineStr.endsWith(' ') && !it.str.startsWith(' ')) {
+                  lineStr += gap > state.colSensitivity ? '\t' : ' ';
+                }
+              }
+              lineStr += it.str;
+            }
+            return lineStr;
+          })
+          .join('\n');
+        el.rawTextBox.textContent = text;
+      }
+
+      function updatePageControls() {
+        const total = state.pages.length || 1;
+        el.pageIndicator.textContent = `Trang ${state.currentPage} / ${total}`;
+        el.btnPrevPage.disabled = state.currentPage <= 1;
+        el.btnNextPage.disabled = state.currentPage >= total;
+      }
+
+      function renderCurrentTabView() {
+        if (!state.pages.length) return;
+        if (state.activeTab === 'excel') renderExcelPreview();
+        else if (state.activeTab === 'pdf') renderPdfPagePreview();
+        else if (state.activeTab === 'raw') renderRawTextPreview();
+      }
+
+      // Helper: Render a PDF page to PNG Uint8Array for visual/hybrid Word modes
+      async function renderPageToPngBytes(pageNum, scale) {
+        const page = await state.pdfDoc.getPage(pageNum);
+        const viewport = page.getViewport({ scale: scale || 2.0 });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(viewport.width);
+        canvas.height = Math.round(viewport.height);
+        const ctx = canvas.getContext('2d');
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        const dataUrl = canvas.toDataURL('image/png');
+        const base64 = dataUrl.split(',')[1];
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return { bytes, widthPx: canvas.width, heightPx: canvas.height };
+      }
+
+      // Build Word (.docx) using docx@8.5.0
+      async function exportToWord() {
+        if (!state.pages.length || !window.docx) {
+          showToast('Chưa có dữ liệu PDF hoặc thư viện Word chưa sẵn sàng.', 'error');
+          return;
+        }
+        const {
+          Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
+          WidthType, AlignmentType, BorderStyle, ImageRun, PageOrientation
+        } = window.docx;
+
+        const mode = el.wordMode.value;
+        setButtonsDisabled(true);
+        setProgress(true, 'Đang tạo file Word (.docx) chuẩn font...', 10);
+
+        try {
+          const sections = [];
+
+          for (let idx = 0; idx < state.pages.length; idx++) {
+            const pageData = state.pages[idx];
+            setProgress(true, `Đang xuất trang ${pageData.pageNum} / ${state.pages.length} sang Word...`, 10 + ((idx + 1) / state.pages.length) * 80);
+
+            const isLandscape = pageData.widthPt > pageData.heightPt;
+            const pageWidthTwips = Math.round(pageData.widthPt * 20);
+            const pageHeightTwips = Math.round(pageData.heightPt * 20);
+            const marginTwips = mode === 'visual' ? 360 : 720; // 0.25in for visual, 0.5in for editable
+
+            const children = [];
+
+            if (mode === 'visual' || (mode === 'hybrid' && pageData.isScanned)) {
+              const { bytes } = await renderPageToPngBytes(pageData.pageNum, 2.2);
+              const maxDrawW = Math.round((pageWidthTwips - marginTwips * 2) / 15);
+              const maxDrawH = Math.round((pageHeightTwips - marginTwips * 2) / 15);
+              const ratio = Math.min(maxDrawW / pageData.widthPt, maxDrawH / pageData.heightPt);
+              const imgW = Math.round(pageData.widthPt * ratio);
+              const imgH = Math.round(pageData.heightPt * ratio);
+
+              children.push(
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  children: [
+                    new ImageRun({
+                      data: bytes,
+                      transformation: { width: imgW, height: imgH }
+                    })
+                  ]
+                })
+              );
+            } else {
+              // Editable exact-font text & table detection
+              const lines = pageData.lines;
+              const gapTol = Math.max(14, state.colSensitivity * 1.25);
+
+              // Classify each line as multi-column (table candidate) or paragraph
+              const lineBlocks = lines.map((line) => {
+                const segs = [];
+                for (const item of line.items) {
+                  if (!segs.length) {
+                    segs.push({ x: item.x, endX: item.x + item.width, runs: [item] });
+                  } else {
+                    const prev = segs[segs.length - 1];
+                    const gap = item.x - prev.endX;
+                    if (gap <= gapTol) {
+                      const spaceGap = Math.max(1.5, item.fontSize * 0.22);
+                      const lastRun = prev.runs[prev.runs.length - 1];
+                      if (gap > spaceGap && !lastRun.str.endsWith(' ') && !item.str.startsWith(' ')) {
+                        prev.runs.push({ ...item, str: ' ' });
+                      }
+                      prev.runs.push(item);
+                      prev.endX = Math.max(prev.endX, item.x + item.width);
+                    } else {
+                      segs.push({ x: item.x, endX: item.x + item.width, runs: [item] });
+                    }
+                  }
+                }
+                return { line, segs, isTabular: segs.length >= 2 };
+              });
+
+              let i = 0;
+              while (i < lineBlocks.length) {
+                // Check if we have >= 2 consecutive tabular lines -> build a native Word Table
+                if (lineBlocks[i].isTabular && i + 1 < lineBlocks.length && lineBlocks[i + 1].isTabular) {
+                  const tableLines = [];
+                  while (i < lineBlocks.length && lineBlocks[i].isTabular) {
+                    tableLines.push(lineBlocks[i]);
+                    i++;
+                  }
+                  const maxCols = Math.max(...tableLines.map((tl) => tl.segs.length));
+                  const colPct = Math.floor(100 / maxCols);
+
+                  const tableRows = tableLines.map((tl) => {
+                    const cells = [];
+                    for (let c = 0; c < maxCols; c++) {
+                      const seg = tl.segs[c];
+                      const textRuns = seg ? seg.runs.map(makeDocxTextRun) : [new TextRun({ text: '' })];
+                      cells.push(
+                        new TableCell({
+                          width: { size: colPct, type: WidthType.PERCENTAGE },
+                          margins: { top: 60, bottom: 60, left: 100, right: 100 },
+                          children: [
+                            new Paragraph({
+                              spacing: { before: 0, after: 0 },
+                              children: textRuns
+                            })
+                          ]
+                        })
+                      );
+                    }
+                    return new TableRow({ children: cells });
+                  });
+
+                  children.push(
+                    new Table({
+                      width: { size: 100, type: WidthType.PERCENTAGE },
+                      borders: {
+                        top: { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' },
+                        bottom: { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' },
+                        left: { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' },
+                        right: { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' },
+                        insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: 'E2E8F0' },
+                        insideVertical: { style: BorderStyle.SINGLE, size: 4, color: 'E2E8F0' }
+                      },
+                      rows: tableRows
+                    })
+                  );
+                  children.push(new Paragraph({ spacing: { before: 0, after: 80 } }));
+                } else {
+                  const blk = lineBlocks[i];
+                  const line = blk.line;
+                  const nextLine = i + 1 < lineBlocks.length ? lineBlocks[i + 1].line : null;
+                  const verticalGap = nextLine ? Math.max(0, line.y - nextLine.y - line.maxFontSize) : 6;
+                  const afterTwips = Math.min(240, Math.max(40, Math.round(verticalGap * 14)));
+
+                  // Detect horizontal alignment from line bounds
+                  let alignment = AlignmentType.LEFT;
+                  const leftMargin = line.minX;
+                  const rightMargin = Math.max(0, pageData.widthPt - line.maxX);
+                  if (Math.abs(leftMargin - rightMargin) < 24 && leftMargin > 65) {
+                    alignment = AlignmentType.CENTER;
+                  } else if (leftMargin > pageData.widthPt * 0.45 && rightMargin < 80) {
+                    alignment = AlignmentType.RIGHT;
+                  }
+
+                  const textRuns = [];
+                  for (let s = 0; s < blk.segs.length; s++) {
+                    if (s > 0) textRuns.push(new TextRun({ text: '    ' }));
+                    for (const run of blk.segs[s].runs) {
+                      textRuns.push(makeDocxTextRun(run));
+                    }
+                  }
+
+                  children.push(
+                    new Paragraph({
+                      alignment,
+                      spacing: { before: 0, after: afterTwips },
+                      children: textRuns
+                    })
+                  );
+                  i++;
+                }
+              }
+
+              if (!children.length) {
+                children.push(new Paragraph({ children: [new TextRun({ text: '' })] }));
+              }
+            }
+
+            sections.push({
+              properties: {
+                page: {
+                  size: {
+                    width: pageWidthTwips,
+                    height: pageHeightTwips,
+                    orientation: isLandscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT
+                  },
+                  margin: {
+                    top: marginTwips,
+                    bottom: marginTwips,
+                    left: marginTwips,
+                    right: marginTwips
+                  }
+                }
+              },
+              children
+            });
+          }
+
+          setProgress(true, 'Đang đóng gói file .docx...', 95);
+          const doc = new Document({
+            creator: 'PDF Exact Studio',
+            title: state.fileName.replace(/\.pdf$/i, ''),
+            sections
+          });
+
+          const blob = await Packer.toBlob(doc);
+          const outName = state.fileName.replace(/\.pdf$/i, '') + '.docx';
+          triggerDownload(blob, outName);
+          setProgress(false);
+          showToast(`Đã xuất thành công file Word: ${outName}`, 'success');
+        } catch (err) {
+          console.error(err);
+          setProgress(false);
+          showToast('Lỗi khi tạo file Word: ' + (err.message || err), 'error');
+        } finally {
+          setButtonsDisabled(false);
+        }
+
+        function makeDocxTextRun(item) {
+          const fontName = getTargetFont(item.fontKey);
+          return new TextRun({
+            text: item.str,
+            bold: item.bold,
+            italics: item.italic,
+            size: Math.max(12, Math.round(item.fontSize * 2)), // OOXML half-points
+            color: item.color || '000000',
+            font: {
+              name: fontName,
+              ascii: fontName,
+              hAnsi: fontName,
+              eastAsia: fontName,
+              cs: fontName
+            }
+          });
+        }
+      }
+
+      // Build Excel (.xlsx) using ExcelJS@4.4.0
+      async function exportToExcel() {
+        if (!state.pages.length || !window.ExcelJS) {
+          showToast('Chưa có dữ liệu PDF hoặc thư viện Excel chưa sẵn sàng.', 'error');
+          return;
+        }
+        setButtonsDisabled(true);
+        setProgress(true, 'Đang tạo file Excel (.xlsx) chuẩn font...', 10);
+
+        try {
+          const workbook = new window.ExcelJS.Workbook();
+          workbook.creator = 'PDF Exact Studio';
+          workbook.created = new Date();
+
+          const sheetMode = el.excelSheetMode.value;
+          const preserveRaw = el.preserveRawText.checked;
+
+          if (sheetMode === 'single') {
+            const ws = workbook.addWorksheet('All_Pages');
+            let currentRowIdx = 1;
+            const globalColWidths = [];
+
+            for (let idx = 0; idx < state.pages.length; idx++) {
+              const pageData = state.pages[idx];
+              setProgress(true, `Đang xuất trang ${pageData.pageNum} / ${state.pages.length} sang Excel...`, 15 + ((idx + 1) / state.pages.length) * 75);
+              const grid = buildPageGrid(pageData, state.colSensitivity);
+
+              grid.colWidths.forEach((w, c) => {
+                globalColWidths[c] = Math.max(globalColWidths[c] || 10, w);
+              });
+
+              for (const row of grid.rows) {
+                writeExcelRow(ws, currentRowIdx, row, preserveRaw);
+                currentRowIdx++;
+              }
+              if (idx < state.pages.length - 1) currentRowIdx++; // Blank separator row between pages
+            }
+
+            globalColWidths.forEach((w, c) => {
+              ws.getColumn(c + 1).width = Math.max(10, Math.min(55, w));
+            });
+          } else {
+            for (let idx = 0; idx < state.pages.length; idx++) {
+              const pageData = state.pages[idx];
+              setProgress(true, `Đang tạo Sheet Page_${pageData.pageNum}...`, 15 + ((idx + 1) / state.pages.length) * 75);
+              const ws = workbook.addWorksheet(`Page_${pageData.pageNum}`);
+              const grid = buildPageGrid(pageData, state.colSensitivity);
+
+              grid.rows.forEach((row, rIdx) => {
+                writeExcelRow(ws, rIdx + 1, row, preserveRaw);
+              });
+
+              grid.colWidths.forEach((w, c) => {
+                ws.getColumn(c + 1).width = Math.max(10, Math.min(55, w));
+              });
+            }
+          }
+
+          setProgress(true, 'Đang đóng gói file .xlsx...', 95);
+          const buffer = await workbook.xlsx.writeBuffer();
+          const blob = new Blob([buffer], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+          });
+          const outName = state.fileName.replace(/\.pdf$/i, '') + '.xlsx';
+          triggerDownload(blob, outName);
+          setProgress(false);
+          showToast(`Đã xuất thành công file Excel: ${outName}`, 'success');
+        } catch (err) {
+          console.error(err);
+          setProgress(false);
+          showToast('Lỗi khi tạo file Excel: ' + (err.message || err), 'error');
+        } finally {
+          setButtonsDisabled(false);
+        }
+      }
+
+      function writeExcelRow(ws, rowIndex, rowCells, preserveRaw) {
+        const excelRow = ws.getRow(rowIndex);
+        let maxFontSize = 11;
+
+        rowCells.forEach((runs, colIdx) => {
+          if (!runs || !runs.length) return;
+          const cell = excelRow.getCell(colIdx + 1);
+          const fullText = runs.map((r) => r.str).join('');
+          const first = runs[0];
+          const primaryFont = getTargetFont(first.fontKey);
+          const primarySize = Math.max(8, Math.round(first.fontSize * 10) / 10);
+          maxFontSize = Math.max(maxFontSize, primarySize);
+
+          // Check if runs have multiple distinct styles -> use RichText
+          const hasMixedStyle = runs.some(
+            (r) =>
+              getTargetFont(r.fontKey) !== primaryFont ||
+              r.bold !== first.bold ||
+              r.italic !== first.italic ||
+              r.color !== first.color
+          );
+
+          if (hasMixedStyle) {
+            cell.value = {
+              richText: runs.map((r) => ({
+                text: r.str,
+                font: {
+                  name: getTargetFont(r.fontKey),
+                  size: Math.max(8, Math.round(r.fontSize * 10) / 10),
+                  bold: r.bold,
+                  italic: r.italic,
+                  color: { argb: 'FF' + (r.color || '000000') }
+                }
+              }))
+            };
+          } else {
+            const trimmed = fullText.trim();
+            const isPureNumber = !preserveRaw && /^-?\d+(\.\d+)?$/.test(trimmed) && !/^0\d+/.test(trimmed);
+            cell.value = isPureNumber ? Number(trimmed) : fullText;
+            cell.font = {
+              name: primaryFont,
+              size: primarySize,
+              bold: first.bold,
+              italic: first.italic,
+              color: { argb: 'FF' + (first.color || '000000') }
+            };
+            if (preserveRaw) {
+              cell.numFmt = '@'; // Force text format so Excel never strips leading zeros or alters dates
+            }
+          }
+
+          cell.alignment = { vertical: 'middle', wrapText: true };
+          cell.border = {
+            top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+          };
+        });
+
+        excelRow.height = Math.max(18, Math.round(maxFontSize * 1.55));
+      }
+
+      function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }, 1500);
+      }
+
+      // Generate a real, valid multi-font sample PDF in memory for instant testing
+      function createSamplePdfBytes() {
+        const contentStream = [
+          'BT',
+          '/F2 16 Tf 0.12 0.25 0.55 rg 50 770 Td (TECHNICAL INSPECTION REPORT - SAMPLE) Tj',
+          '/F1 10 Tf 0 0 0 rg 0 -22 Td (Document ID: KTSX-2026-00124   |   Status: Approved   |   Font Check: Multi-Font) Tj',
+          '/F3 10 Tf 0.2 0.2 0.2 rg 0 -20 Td (Ref Code: 0004589-A  (Leading zeros must stay exact in Excel)) Tj',
+          '/F2 11 Tf 0.05 0.05 0.05 rg 0 -30 Td (Part No.) Tj 110 0 Td (Component Name) Tj 180 0 Td (Spec mm) Tj 90 0 Td (Result) Tj',
+          '/F1 10 Tf 0 0 0 rg -380 -20 Td (00101) Tj 110 0 Td (PU Mold Core Upper) Tj 180 0 Td (125.00 +/-0.05) Tj 90 0 Td (OK) Tj',
+          '0 -18 Td (00102) Tj 110 0 Td (Guide Pin Bushings) Tj 180 0 Td (24.50 +/-0.02) Tj 90 0 Td (OK) Tj',
+          '0 -18 Td (00103) Tj 110 0 Td (Cavity Plate Base) Tj 180 0 Td (310.00 +/-0.10) Tj 90 0 Td (PASS) Tj',
+          '/F4 10 Tf 0.1 0.45 0.25 rg 0 -30 Td (Note: Times New Roman, Arial Bold, Courier New and Italic preserved.) Tj',
+          'ET'
+        ].join('\n');
+
+        const objs = [
+          '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+          '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+          '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R /F4 7 0 R >> >> /Contents 8 0 R >> endobj',
+          '4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >> endobj',
+          '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj',
+          '6 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Courier >> endobj',
+          '7 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Times-Italic >> endobj',
+          `8 0 obj << /Length ${contentStream.length} >> stream\n${contentStream}\nendstream endobj`
+        ];
+
+        let pdf = '%PDF-1.4\n';
+        const offsets = [0];
+        for (const obj of objs) {
+          offsets.push(pdf.length);
+          pdf += obj + '\n';
+        }
+        const xrefStart = pdf.length;
+        pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+        for (let i = 1; i < offsets.length; i++) {
+          pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+        }
+        pdf += `trailer << /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+
+        const bytes = new Uint8Array(pdf.length);
+        for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i);
+        return bytes;
+      }
+
+      // Handle File Selection
+      async function handleFile(file) {
+        if (!file) return;
+        if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+          showToast('Vui lòng chọn file định dạng .pdf', 'warning');
+          return;
+        }
+        const buffer = await file.arrayBuffer();
+        await loadPdfData(buffer, file.name, file.size);
+      }
+
+      // Event Listeners
+      el.dropzone.addEventListener('click', (e) => {
+        if (e.target.closest('#btn-clear-file')) return;
+        el.fileInput.click();
+      });
+
+      el.fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleFile(e.target.files[0]);
+        }
+      });
+
+      el.dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        el.dropzone.classList.add('drop-active');
+      });
+
+      el.dropzone.addEventListener('dragleave', () => {
+        el.dropzone.classList.remove('drop-active');
+      });
+
+      el.dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        el.dropzone.classList.remove('drop-active');
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      el.btnClearFile.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.pdfDoc = null;
+        state.pages = [];
+        state.fontMap = new Map();
+        el.fileInput.value = '';
+        el.fileInfoBar.classList.add('hidden');
+        el.statsRow.classList.add('hidden');
+        el.workspacePanel.classList.add('hidden');
+        el.emptyGuide.classList.remove('hidden');
+        el.scanBadge.classList.add('hidden');
+        setButtonsDisabled(true);
+        showToast('Đã xóa file hiện tại.', 'info');
+      });
+
+      el.btnSamplePdf.addEventListener('click', async () => {
+        const bytes = createSamplePdfBytes();
+        await loadPdfData(bytes.buffer, 'Mau_Kiem_Tra_Font_Va_Bang.pdf', bytes.length);
+      });
+
+      el.colSensitivity.addEventListener('input', (e) => {
+        state.colSensitivity = Number(e.target.value);
+        el.colSensitivityVal.textContent = state.colSensitivity + ' pt';
+        if (state.activeTab === 'excel' || state.activeTab === 'raw') {
+          renderCurrentTabView();
+        }
+      });
+
+      el.btnResetFonts.addEventListener('click', () => {
+        for (const entry of state.fontMap.values()) {
+          entry.targetName = entry.cleanName;
+        }
+        renderFontAuditTable();
+        if (state.activeTab === 'excel') renderExcelPreview();
+        showToast('Đã khôi phục toàn bộ tên font về nguyên bản.', 'info');
+      });
+
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tab = btn.getAttribute('data-tab');
+          state.activeTab = tab;
+          document.querySelectorAll('.tab-btn').forEach((b) => {
+            b.classList.toggle('tab-active', b === btn);
+            b.classList.toggle('tab-inactive', b !== btn);
+          });
+          document.querySelectorAll('.tab-pane').forEach((pane) => {
+            pane.classList.toggle('hidden', pane.id !== 'tab-' + tab);
+          });
+          renderCurrentTabView();
+        });
+      });
+
+      el.btnPrevPage.addEventListener('click', () => {
+        if (state.currentPage > 1) {
+          state.currentPage--;
+          updatePageControls();
+          renderCurrentTabView();
+        }
+      });
+
+      el.btnNextPage.addEventListener('click', () => {
+        if (state.currentPage < state.pages.length) {
+          state.currentPage++;
+          updatePageControls();
+          renderCurrentTabView();
+        }
+      });
+
+      el.btnCopyRaw.addEventListener('click', () => {
+        const txt = el.rawTextBox.textContent || '';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(
+            () => showToast('Đã sao chép văn bản gốc vào clipboard.', 'success'),
+            () => fallbackCopy(txt)
+          );
+        } else {
+          fallbackCopy(txt);
+        }
+      });
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('Đã sao chép văn bản gốc vào clipboard.', 'success');
+      }
+
+      el.btnExportWord.addEventListener('click', exportToWord);
+      el.btnExportExcel.addEventListener('click', exportToExcel);
+      el.btnExportBoth.addEventListener('click', async () => {
+        await exportToWord();
+        await exportToExcel();
+      });
+
+      if (window.lucide) {
+        window.lucide.createIcons();
+      }
+    })();
+  </script>
+</body>
+</html>
